@@ -62,3 +62,18 @@ The first clean Preview completed seed/training but exposed an idle-lock connect
 ## Stripe payment deployment
 
 The existing Vercel Services architecture also serves the secure Checkout API and raw-body webhook endpoint. Configure Production variables and register the exact mode-specific webhook as described in [Stripe checkout](stripe-checkout.md). Keep branch previews on separate databases and test credentials. The checkout release does not migrate to Docker or reset the catalogue.
+
+## Storefront preview schema
+
+Keep Preview and Production on separate databases. In Vercel Preview only
+(`VERCEL_ENV=preview`), the storefront uses the PostgreSQL schema
+`scenthaus_storefront_preview_v4`. This keeps its migrations and simulated
+catalogue separate from the multi-tenant branch, which can have a newer Alembic
+revision in the default schema. Storefront previews share the preview schema.
+
+The build creates the schema using the direct connection under the existing
+build lock. The pooled and direct URLs must point to the same Preview database
+and use the same owner role with permission to create a schema. Every application
+transaction sets a local search path and verifies the selected schema. A missing
+schema stops the request. The production search path is unchanged. Never stamp,
+downgrade or delete the other branch's migration history to resolve a mismatch.

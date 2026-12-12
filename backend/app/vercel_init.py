@@ -21,6 +21,7 @@ from .database import SessionLocal, engine
 from .ml.serving import store
 from .models import ForecastSnapshot, ModelRun, Product, Variant
 from .seed import seed
+from .preview_schema import prepare_preview_schema
 
 
 def verify_catalog(db):
@@ -212,6 +213,7 @@ def initialize():
     lock_engine = create_engine(direct_url) if direct_url else engine
     root = Path(__file__).resolve().parents[1]
     with build_lock(lock_engine):
+        prepare_preview_schema(lock_engine)
         print("Migrating dedicated PostgreSQL schema", flush=True)
         alembic = Config(str(root / "alembic.ini"))
         alembic.set_main_option("script_location", str(root / "alembic"))
