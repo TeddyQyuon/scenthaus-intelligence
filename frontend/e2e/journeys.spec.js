@@ -61,7 +61,8 @@ test("real catalog, discovery, consent, wishlist, quiz and secure checkout", asy
   await expect(
     page.getByRole("heading", { name: "The collection." }),
   ).toBeVisible();
-  await expect(page.locator(".product-card")).toHaveCount(150);
+  await expect(page.getByText("Showing 24 of 150 scents")).toBeVisible();
+  await expect(page.locator(".product-card")).toHaveCount(24);
   await page.getByLabel("House", { exact: true }).selectOption("Dior");
   await expect(page.locator(".product-card").first()).toContainText("Dior");
   await page.getByLabel("House", { exact: true }).selectOption("");
