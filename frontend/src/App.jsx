@@ -4,7 +4,6 @@ import {
   Routes,
   Route,
   Link,
-  NavLink,
   Outlet,
   useLocation,
   useParams,
@@ -17,7 +16,6 @@ import {
   ShoppingBag,
   UserRound,
   Search,
-  Menu,
   X,
   Sparkles,
   Leaf,
@@ -37,13 +35,14 @@ const OrderDetail = lazy(() => import("./Checkout").then((module) => ({ default:
 import QuickAdd from "./QuickAdd";
 import ProductImage from "./ProductImage";
 import { useReveals } from "./motion";
-const SearchPanel = lazy(() => import("./SearchPanel"));
+import StoreHeader from "./StoreHeader";
+import Discovery from "./Discovery";
+import { useCollection } from "./useCollection";
 const AccountSecurity = lazy(() => import("./AccountSecurity"));
 import { BRAND_HOUSES } from "./brands";
 import {
   loadCatalogue,
   peekCatalogue,
-  filterCatalogue,
   getFeaturedProducts,
   getCachedProduct,
   setCachedProduct,
@@ -51,18 +50,21 @@ import {
 } from "./catalogue";
 const Admin = lazy(() => import("./Admin"));
 function Scroll() {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key } = useLocation();
+  const { notify } = useShop();
+  useEffect(() => { notify(""); }, [pathname, notify]);
   useEffect(() => {
     if (hash) {
-      window.requestAnimationFrame(() => {
+      const frame = window.requestAnimationFrame(() => {
         try {
           document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView();
         } catch { /* Ignore malformed URL fragments. */ }
       });
+      return () => window.cancelAnimationFrame(frame);
     } else {
       window.scrollTo(0, 0);
     }
-  }, [pathname, hash]);
+  }, [pathname, hash, hash && key]);
   return null;
 }
 export function ErrorBox({ error }) {
@@ -79,7 +81,8 @@ export const ProductCard = memo(function ProductCard({ product: p, rec, priority
     [busy, setBusy] = useState(false),
     [quickOpen, setQuickOpen] = useState(false);
   const saved = wishlistIds ? wishlistIds.has(p.id) : wishlist.some((w) => w.id === p.id),
-    variant = p.variants.find((v) => v.stock > 0);
+    variant = p.matchedVariant || p.variants.find((v) => v.stock > 0);
+  const productPath = `/product/${p.slug}${p.matchedVariant ? `?size=${p.matchedVariant.size_ml}` : ""}`;
   useEffect(() => {
     if (!rec?.recommendation_id) return;
     const observer = new IntersectionObserver(
@@ -108,7 +111,7 @@ export const ProductCard = memo(function ProductCard({ product: p, rec, priority
     <article className="product-card" ref={ref}>
       <div className={`product-image tone-${p.category.toLowerCase()}`}>
         <Link
-          to={`/product/${p.slug}`}
+          to={productPath}
           onMouseEnter={() => prefetchProduct(p.slug)}
           onFocus={() => prefetchProduct(p.slug)}
           onClick={() =>
@@ -141,7 +144,7 @@ export const ProductCard = memo(function ProductCard({ product: p, rec, priority
       <p className="eyebrow">{p.brand}</p>
       <div className="card-title">
         <Link
-          to={`/product/${p.slug}`}
+          to={productPath}
           onMouseEnter={() => prefetchProduct(p.slug)}
           onFocus={() => prefetchProduct(p.slug)}
           onClick={() => rec?.recommendation_id && track(p.id, "click", rec.recommendation_id)}
@@ -153,16 +156,16 @@ export const ProductCard = memo(function ProductCard({ product: p, rec, priority
         {[p.category, p.concentration !== "Unverified" && p.concentration,
           Object.values(p.notes || {}).flat().slice(0, 3).join(", ")].filter(Boolean).join(" · ")}
       </p>
-      <p className="price">From {money(p.price_from)}</p>
+      <p className="price">{p.matchedVariant ? `${p.matchedVariant.size_ml} ml · ` : "From "}{money(p.price_from)}</p>
       <p className="card-sizes">{p.variants.map((v) => `${v.size_ml} ml`).join(" / ")}</p>
       <button
         className="quick-add"
-        disabled={!variant}
+        disabled={!variant?.stock}
         aria-label={`Quick add ${p.name}`}
         aria-haspopup="dialog"
         onClick={() => setQuickOpen(true)}
       >
-        <Plus size={15} /> {variant ? "Quick add" : "Sold out"}
+        <Plus size={15} /> {variant?.stock ? "Quick add" : "Sold out"}
       </button>
       {quickOpen && <QuickAdd product={p} recommendationId={rec?.recommendation_id} onClose={() => setQuickOpen(false)} />}
       {!!p.reason_tags?.length && (
@@ -204,93 +207,11 @@ export function Grid({ products, rec, limit, priorityCount = 0 }) {
   );
 }
 function Layout() {
-  const { cart, wishlist } = useShop();
-  const bagQuantity = cart.items.reduce((total, item) => total + item.quantity, 0);
-  const [open, setOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const loc = useLocation();
-  useReveals(loc.pathname);
-  useEffect(() => {
-    if (!open) return;
-    const close = (event) => { if (event.key === "Escape") setOpen(false); };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, [open]);
-  useEffect(() => {
-    setOpen(false);
-    setSearchOpen(false);
-  }, [loc.pathname, loc.search, loc.hash]);
+  const location = useLocation();
+  useReveals(location.pathname);
   return (
     <>
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      <div className="announcement">
-        Fragrance, thoughtfully discovered. Singapore · SGD.{" "}
-        <Link to="/quiz">
-          Find your scent <ArrowRight size={12} />
-        </Link>
-      </div>
-      <header className="site-header">
-        <Link className="brand" to="/">
-          <span className="wordmark">SCENTHAUS</span>
-          <span className="brand-caption">THE ART OF FINDING YOU</span>
-        </Link>
-        <nav id="main-navigation" aria-label="Main navigation" className={open ? "open" : ""}>
-          <NavLink to="/shop">Shop all</NavLink>
-          <Link
-            to="/shop#brands"
-            onClick={() => {
-              const el = document.getElementById("brands");
-              if (el) {
-                el.setAttribute("open", "");
-                el.scrollIntoView();
-              }
-            }}
-          >
-            Shop by brand
-          </Link>
-          <NavLink to="/quiz">Scent finder</NavLink>
-          <NavLink to="/intelligence">The intelligence</NavLink>
-          <Link className="mobile-account" to="/account">Your account</Link>
-        </nav>
-        <div className="header-icons">
-          <button className="icon search-trigger" aria-label="Search scents" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}>
-            <Search size={20} />
-          </button>
-          <Link
-            to="/wishlist"
-            aria-label={`Wishlist, ${wishlist.length} scents`}
-          >
-            <Heart size={20} />
-            {wishlist.length > 0 && <i>{wishlist.length}</i>}
-          </Link>
-          <Link to="/account" aria-label="Your account">
-            <UserRound size={20} />
-          </Link>
-          <Link
-            to="/cart"
-            aria-label={`Shopping bag, ${bagQuantity} items`}
-          >
-            <ShoppingBag size={20} />
-            {bagQuantity > 0 && <i>{bagQuantity}</i>}
-          </Link>
-          <button
-            className="icon mobile-menu"
-            aria-label="Toggle navigation"
-            aria-expanded={open}
-            aria-controls="main-navigation"
-            onClick={() => setOpen(!open)}
-          >
-            {open ? <X /> : <Menu />}
-          </button>
-        </div>
-      </header>
-      <button className="mobile-search" aria-haspopup="dialog" onClick={() => setSearchOpen(true)}><Search size={17} /> Search fragrances, brands and notes <ArrowRight size={16} /></button>
-      <nav className="collection-nav" aria-label="Explore fragrances">
-        <Link to="/shop">All fragrances</Link>
-        {["Fresh", "Woody", "Floral", "Amber"].map((family) => <Link key={family} to={`/shop?category=${family}`}>{family}</Link>)}
-        <Link className="collection-nav-finder" to="/quiz"><Sparkles size={13} /> Find your signature</Link>
-      </nav>
-      {searchOpen && <Suspense fallback={null}><SearchPanel onClose={() => setSearchOpen(false)} /></Suspense>}
+      <StoreHeader />
       <main id="main-content">
         <Suspense fallback={<div className="section" role="status">Opening your scent space…</div>}><Outlet /></Suspense>
       </main>
@@ -301,8 +222,7 @@ function Layout() {
           </Link>
           <p>Fragrance, with a little more feeling.</p>
           <p className="metadata">
-            A fragrance discovery portfolio. Catalogue prices, stock and historical
-            insights are simulated; authenticity and availability are not verified.
+            This portfolio uses simulated prices, stock and shopping history. Product authenticity and availability are unverified.
           </p>
         </div>
         <div>
@@ -330,7 +250,7 @@ function Layout() {
           </Link>
         </div>
         <div className="footer-bottom">
-          © 2026 SCENTHAUS · Built as a pipeline + method showcase{" "}
+          © 2026 SCENTHAUS · Fragrance discovery demo{" "}
           <span>Singapore · SGD</span>
         </div>
       </footer>
@@ -378,75 +298,12 @@ function Home() {
   }, [sessionReady, user.consent]);
   return (
     <>
-      <section className="hero">
-        <img
-          src="/images/hero.webp"
-          srcSet="/images/hero-mobile.webp 800w, /images/hero.webp 1600w"
-          sizes="100vw"
-          width="1600" height="900"
-          alt="Amber fragrance bottles on dark sculptural stone"
-          fetchPriority="high"
-        />
-        <div className="hero-content">
-          <p className="eyebrow">A PERSONAL APPROACH TO PERFUME</p>
-          <h1>
-            Less ordinary.
-            <br />
-            <em>More you.</em>
-          </h1>
-          <p>
-            Some scents make an impression.
-            <br />
-            The right one feels like an extension of you.
-          </p>
-          <div className="button-row">
-            <Link className="button light" to="/shop">
-              Explore the collection <ArrowRight size={16} />
-            </Link>
-            <Link className="hero-link" to="/quiz">
-              Find your signature <ArrowUpRight size={16} />
-            </Link>
-          </div>
-          <span className="hero-footnote">
-            Thoughtfully curated. Intelligently discovered.
-          </span>
-        </div>
-        <span className="hero-index">01 / A SCENT OF SELF</span>
-      </section>
-      <div className="houses">
-        <span className="eyebrow">SHOP FRAGRANCE HOUSES</span>
-        {BRAND_HOUSES.slice(0, 6).map((house) => (
-          <Link key={house} to={`/shop?brand=${encodeURIComponent(house)}`}>
-            {house}
-          </Link>
-        ))}
-        <Link className="all-houses-link" to="/shop#brands">
-          Browse all 35 <ArrowRight size={14} />
-        </Link>
-      </div>
-      <section className="section family-section">
-        <div className="section-heading">
-          <div><p className="eyebrow">LET YOUR SENSES LEAD</p><h2>Find your kind of scent.</h2></div>
-          <span className="family-caption">A feeling. A note. A new beginning.</span>
-        </div>
-        <div className="family-grid">
-          {[
-            ["Fresh", "Bright, clean & full of possibility.", "/images/products/001-3bb5b8cca9.png", "01"],
-            ["Woody", "Grounded, textured & quietly bold.", "/images/products/023-ead3ede997.png", "02"],
-            ["Floral", "Soft petals. An expressive soul.", "/images/products/009-58fe5a319e.png", "03"],
-            ["Amber", "Warm, enveloping & a little intriguing.", "/images/products/024-0e36761c2c.png", "04"],
-          ].map(([family, copy, image, index]) => <Link className={`family-card family-${family.toLowerCase()}`} key={family} to={`/shop?category=${family}`}>
-            <div className="family-card-top"><span>{index} / THE SCENT FAMILIES</span><ArrowUpRight size={20} /></div>
-            <div className="family-bottle"><ProductImage src={image} alt="" loading="lazy" width="220" height="220" /></div>
-            <div><h3>{family}</h3><p>{copy}</p></div>
-          </Link>)}
-        </div>
-      </section>
+      <Discovery />
       <section className="section edit-section">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">THE EDIT</p>
-            <h2>Worth getting close to.</h2>
+            <p className="eyebrow">SELECTED BY SCENTHAUS</p>
+            <h2>The fragrance edit</h2>
           </div>
           <Link className="text-link" to="/shop">
             View all scents <ArrowRight size={16} />
@@ -458,27 +315,15 @@ function Home() {
 
       </section>
       <section className="quiz-banner">
-        <div className="orb">
-          <Sparkles size={64} strokeWidth={0.7} />
-        </div>
+        <img loading="lazy" src="/images/hero-mobile.webp" alt="" width="800" height="450" />
         <div>
-          <p className="eyebrow">LESS GUESSWORK. MORE CONNECTION.</p>
-          <h2>
-            Your signature isn’t chosen.
-            <br />
-            <em>It’s recognized.</em>
-          </h2>
-          <p>
-            A few questions about what you love.
-            <br />A collection of scents that speaks your language.
-          </p>
-          <Link className="button" to="/quiz">
-            Discover your scent profile <ArrowRight size={16} />
-          </Link>
+          <p className="eyebrow">The scent finder</p>
+          <h2>What feels like <em>you?</em></h2>
+          <p>Tell us what you like, where you’ll wear it and how much you’d like to spend. Four questions, then your shortlist.</p>
+          <Link className="button" to="/quiz">Take the scent quiz <ArrowRight size={16} /></Link>
         </div>
-        <span className="vertical-note">A LITTLE SCIENCE. A LOT OF YOU.</span>
       </section>
-      <section className="section">
+      {!!rec?.products?.length && <section className="section">
         <div className="section-heading">
           <div>
             <p className="eyebrow">
@@ -492,13 +337,13 @@ function Home() {
             Your preferences <ArrowUpRight size={16} />
           </Link>
         </div>
-        <Grid products={rec?.products || featured} rec={rec} limit={4} />
+        <Grid products={rec.products} rec={rec} limit={4} />
         <p className="metadata">
           {user.consent
             ? "Your quiz, wishlist and browsing help shape this edit."
             : "Turn on personalization to shape this edit around your preferences."}
         </p>
-      </section>
+      </section>}
       <section className="values">
         <div>
           <Leaf size={25} />
@@ -522,153 +367,48 @@ function Home() {
 function Shop() {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
-  const readFilters = () => ({
-    ...Object.fromEntries(["q", "category", "brand", "budget", "size", "gender", "season"].map((key) => [key, searchParams.get(key) || ""])),
-    in_stock: searchParams.get("in_stock") === "true",
-    sort: searchParams.get("sort") || "featured",
-  });
-  const [filters, setFilters] = useState(readFilters);
+  const { filters, natural, sizes, data, brands, loading, error, retry } = useCollection(searchParams);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(24);
-  const [rawCatalogue, setRawCatalogue] = useState(() => peekCatalogue());
-  const [data, setData] = useState(() => {
-    const cached = peekCatalogue();
-    if (cached) return filterCatalogue(cached, filters);
-    return { products: [], brands: BRAND_HOUSES };
-  });
-  const [natural, setNatural] = useState(
-      () =>
-        searchParams.get("natural") === "1" ||
-        searchParams.get("natural") === "true",
-    ),
-    [brandOpen, setBrandOpen] = useState(location.hash === "#brands"),
-    [brandQuery, setBrandQuery] = useState(""),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(!peekCatalogue());
-  const naturalCache = useRef({ q: "", data: null });
-
-  const sortNaturalProducts = (list, sort) => {
-    if (!list) return [];
-    const copy = [...list];
-    if (sort === "price-low") copy.sort((a, b) => a.price_from - b.price_from);
-    else if (sort === "price-high") copy.sort((a, b) => b.price_from - a.price_from);
-    return copy;
-  };
-
-  useEffect(() => {
-    let active = true;
-    loadCatalogue()
-      .then((catalogue) => {
-        if (!active || !catalogue) return;
-        setRawCatalogue(catalogue);
-      })
-      .catch((e) => {
-        if (active && !rawCatalogue) setError(message(e));
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    setFilters(readFilters());
-    setNatural(
-      searchParams.get("natural") === "1" ||
-        searchParams.get("natural") === "true",
-    );
-  }, [searchParams]);
+  const [brandOpen, setBrandOpen] = useState(location.hash === "#brands");
+  const [brandQuery, setBrandQuery] = useState("");
+  const describing = natural && !!filters.q.trim();
 
   useEffect(() => {
     if (location.hash === "#brands") setBrandOpen(true);
-  }, [location.hash]);
+  }, [location.key, location.hash]);
+  useEffect(() => { setVisibleCount(24); }, [searchParams]);
 
-  useEffect(() => {
-    let active = true;
-    if (natural && filters.q) {
-      if (naturalCache.current.q === filters.q && naturalCache.current.data) {
-        const cachedData = naturalCache.current.data;
-        setData((d) => ({
-          ...cachedData,
-          products: sortNaturalProducts(cachedData.products, filters.sort),
-          brands: cachedData.brands || d.brands,
-        }));
-        setLoading(false);
-        return;
-      }
-      setLoading(true);
-      const timer = setTimeout(() => {
-        api
-          .get("/search", { params: { q: filters.q } })
-          .then((r) => {
-            if (!active) return;
-            naturalCache.current = { q: filters.q, data: r.data };
-            setData((d) => ({
-              ...r.data,
-              products: sortNaturalProducts(r.data.products, filters.sort),
-              brands: r.data.brands || d.brands,
-            }));
-          })
-          .catch((e) => active && setError(message(e)))
-          .finally(() => active && setLoading(false));
-      }, 300);
-      return () => {
-        active = false;
-        clearTimeout(timer);
-      };
-    }
-
-    if (rawCatalogue) {
-      setData(filterCatalogue(rawCatalogue, filters));
-      setLoading(false);
-    } else {
-      setLoading(true);
-      loadCatalogue()
-        .then((catalogue) => {
-          if (!active || !catalogue) return;
-          setRawCatalogue(catalogue);
-          setData(filterCatalogue(catalogue, filters));
-        })
-        .catch((e) => active && setError(message(e)))
-        .finally(() => active && setLoading(false));
-    }
-  }, [filters, natural, rawCatalogue]);
-  useEffect(() => { setVisibleCount(24); }, [filters, natural]);
   function change(key, value) {
-    setFilters((f) => ({ ...f, [key]: value }));
     const next = new URLSearchParams(searchParams);
     if (value && !(key === "sort" && value === "featured")) next.set(key, String(value));
     else next.delete(key);
     setSearchParams(next, { replace: true });
-    setError("");
   }
   function resetFilters() {
-    setFilters({
-      q: "", category: "", brand: "", budget: "", size: "", gender: "",
-      season: "", in_stock: false, sort: "featured",
-    });
     setSearchParams({}, { replace: true });
-    setNatural(false);
-    setError("");
+    setBrandQuery("");
+    setBrandOpen(false);
   }
-  const availableBrands = data.brands.length ? data.brands : BRAND_HOUSES;
+  const availableBrands = brands?.length ? brands : BRAND_HOUSES;
   const activeFilters = Object.entries(filters).filter(([key, value]) =>
     key !== "sort" && value !== "" && value !== false &&
-    (!(natural && filters.q) || key === "q"),
+    (!describing || key === "q"),
   );
   const filterLabel = (key, value) => key === "q" ? `Search: ${value}` :
-    key === "budget" ? `Under $${value}` : key === "size" ? `${value}ml` :
+    key === "budget" ? `Up to $${value}` : key === "size" ? `${value}ml` :
     key === "in_stock" ? "In stock" : value;
   const visibleBrands = availableBrands.filter((brand) =>
     brand.toLocaleLowerCase().includes(brandQuery.trim().toLocaleLowerCase()),
   );
   return (
     <section className="section shop">
-      <div className="shop-heading"><div><p className="eyebrow">THE SCENTHAUS FRAGRANCE COUNTER</p>
-      <h1>The collection.</h1>
-      <p className="intro">Follow a note. Find a feeling. Discover your next signature across 35 fragrance houses.</p></div>
-      <Link className="text-link" to="/quiz"><Sparkles size={16} /> Need a little guidance?</Link></div>
+      <div className="shop-heading">
+        <h1>The collection.</h1>
+        <Link className="text-link" to="/quiz"><Sparkles size={16} /> Find my scent</Link>
+      </div>
       <div className="family-tabs" aria-label="Browse by scent family">
-        {["", "Fresh", "Woody", "Floral", "Amber"].map((family) => <button key={family} className={filters.category === family ? "selected" : ""} aria-pressed={filters.category === family} disabled={natural && !!filters.q} onClick={() => change("category", family)}>{family || "All scents"}</button>)}
+        {["", "Fresh", "Woody", "Floral", "Amber"].map((family) => <button key={family} className={filters.category === family ? "selected" : ""} aria-pressed={filters.category === family} disabled={describing} onClick={() => change("category", family)}>{family || "All scents"}</button>)}
       </div>
       <details
         className="brand-directory"
@@ -677,13 +417,8 @@ function Shop() {
         onToggle={(event) => setBrandOpen(event.currentTarget.open)}
       >
         <summary>
-          <span>
-            <span className="eyebrow">SHOP BY HOUSE</span>
-            <strong>Explore all 35 fragrance houses</strong>
-          </span>
-          <span className="directory-count">
-            {availableBrands.length} houses <ChevronDown size={17} />
-          </span>
+          <span>Browse by brand</span>
+          <span className="directory-count">{availableBrands.length} houses <ChevronDown size={17} /></span>
         </summary>
         <div className="brand-directory-content">
           <label className="brand-search-field">
@@ -703,9 +438,8 @@ function Shop() {
                 key={brand}
                 to={`/shop?brand=${encodeURIComponent(brand)}`}
                 onClick={() => {
-                  setNatural(false);
-                  setFilters((current) => ({ ...current, q: "", brand }));
-                  setError("");
+                  setBrandOpen(false);
+                  setBrandQuery("");
                 }}
               >
                 {brand}
@@ -718,34 +452,29 @@ function Shop() {
           )}
         </div>
       </details>
-      <div className="search-field">
-        <Search size={19} />
-        <input
-          aria-label="Search the collection"
-          placeholder={
-            natural
-              ? "Try “fresh office scent under $150”"
-              : "Search a scent, note or house…"
-          }
-          value={filters.q}
-          onChange={(e) => change("q", e.target.value)}
-        />
+      <div className="collection-search">
+        <div className="search-field">
+          <Search size={19} />
+          <input
+            aria-label="Search the collection"
+            placeholder={
+              natural
+                ? "Try “fresh office scent under $150”"
+                : "Search a scent, note or house…"
+            }
+            value={filters.q}
+            onChange={(e) => change("q", e.target.value)}
+          />
+        </div>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={natural}
+            onChange={(event) => change("natural", event.target.checked ? "1" : "")}
+          />{" "}
+          Describe your scent in natural language
+        </label>
       </div>
-      <label className="check-row">
-        <input
-          type="checkbox"
-          checked={natural}
-          onChange={(e) => {
-            const checked = e.target.checked;
-            setNatural(checked);
-            const next = new URLSearchParams(searchParams);
-            if (checked) next.set("natural", "1");
-            else next.delete("natural");
-            setSearchParams(next, { replace: true });
-          }}
-        />{" "}
-        Describe your scent in natural language
-      </label>
       {natural && (
         <div className="search-chips" aria-label="Example searches">
           {[
@@ -758,35 +487,25 @@ function Shop() {
               className="outline"
               key={query}
               type="button"
-              onClick={() => {
-                setFilters((current) => ({
-                  ...current,
-                  q: query,
-                  category: "",
-                  brand: "",
-                  budget: "",
-                  size: "",
-                  gender: "",
-                  season: "",
-                  in_stock: false,
-                  sort: "featured",
-                }));
-                setError("");
-                setSearchParams({ q: query, natural: "1" }, { replace: true });
-              }}
+              onClick={() => setSearchParams({ q: query, natural: "1" }, { replace: true })}
             >
               {query}
             </button>
           ))}
         </div>
       )}
-      <div className="mobile-filter-controls"><button className="outline" aria-expanded={filtersOpen} aria-controls="collection-filters" onClick={() => setFiltersOpen(!filtersOpen)}><SlidersHorizontal size={17} /> Filters {activeFilters.length > 0 && `(${activeFilters.length})`} <ChevronDown size={15} /></button><span>{data.products.length} scents</span></div>
+      <div className="mobile-filter-controls">
+        <button className="outline" aria-expanded={filtersOpen} aria-controls="collection-filters"
+          onClick={() => setFiltersOpen(!filtersOpen)}>
+          <SlidersHorizontal size={17} /> Filters &amp; sort {activeFilters.length > 0 && `(${activeFilters.length})`}
+          <ChevronDown size={15} />
+        </button>
+      </div>
       <div className={`filter-bar ${filtersOpen ? "expanded" : ""}`} id="collection-filters">
         <SlidersHorizontal size={18} />
         {[
-          ["category", "Family", ["Fresh", "Woody", "Floral", "Amber"]],
-          ["brand", "House", data.brands],
-          ["size", "Size", ["30", "50", "100"]],
+          ["brand", "House", availableBrands],
+          ["size", "Size", sizes],
           ["gender", "Gender label", ["Unisex", "Feminine", "Masculine"]],
           ["season", "Season", ["Summer", "Spring", "Autumn", "Winter"]],
           ["budget", "Budget", ["100", "150", "200", "300"]],
@@ -796,13 +515,13 @@ function Shop() {
             aria-label={label}
             value={filters[key]}
             onChange={(e) => change(key, e.target.value)}
-            disabled={natural && !!filters.q}
+            disabled={describing}
           >
             <option value="">{label}</option>
             {opts.map((v) => (
               <option key={v} value={v}>
                 {key === "budget"
-                  ? `Under $${v}`
+                  ? `Up to $${v}`
                   : key === "size"
                     ? `${v}ml`
                     : v}
@@ -815,7 +534,7 @@ function Shop() {
             type="checkbox"
             checked={filters.in_stock}
             onChange={(e) => change("in_stock", e.target.checked)}
-            disabled={natural && !!filters.q}
+            disabled={describing}
           />{" "}
           In stock
         </label>
@@ -841,9 +560,9 @@ function Shop() {
           <button className="clear-filters" type="button" onClick={resetFilters}>Clear all</button>
         </div>
       )}
-      {natural && filters.q && <p className="metadata">Your description controls the results. Clear the search to use individual filters.</p>}
+      {describing && <p className="metadata">Your description controls the results. Clear the search to use individual filters.</p>}
       <div className="results-count" id="products" role="status" aria-live="polite">
-        {loading ? "Finding your scents…" : `${data.products.length} scents`}
+        {error ? "" : loading ? "Finding your scents…" : `${data.products.length} ${data.products.length === 1 ? "scent" : "scents"}`}
         {data.parsed && (
           <span>
             {" "}
@@ -853,13 +572,14 @@ function Shop() {
         )}
       </div>
       <ErrorBox error={error} />
-      {loading && !data.products.length ? <ProductSkeleton /> : <Grid products={data.products} limit={visibleCount} priorityCount={4} />}
+      {error ? <button className="outline" onClick={retry}>Try again</button> :
+        loading ? <ProductSkeleton /> : <Grid products={data.products} limit={visibleCount} priorityCount={4} />}
       {!loading && data.products.length > 0 && <div className="collection-progress">
         <p role="status">Showing {Math.min(visibleCount, data.products.length)} of {data.products.length} scents</p>
         <progress value={Math.min(visibleCount, data.products.length)} max={data.products.length} aria-label="Fragrances shown" />
         {visibleCount < data.products.length && <button className="outline" onClick={() => setVisibleCount((count) => count + 24)}>Discover more scents <Plus size={17} /></button>}
       </div>}
-      {!loading && !data.products.length && (
+      {!error && !loading && !data.products.length && (
         <div className="empty">
           <h2>No scents in this edit.</h2>
           <p>Try a wider budget or another note.</p>
@@ -876,6 +596,10 @@ function Shop() {
   );
 }
 function Product() {
+  const [params] = useSearchParams();
+  const size = Number(params.get("size"));
+  const preferred = (item) => item?.variants?.find((v) => v.size_ml === size) ||
+    item?.variants?.find((v) => v.stock > 0) || item?.variants?.[0] || null;
   const { slug } = useParams(),
     { add, wish, wishlist, wishlistIds, track, notify, user, sessionReady } = useShop();
   const viewed = useRef(null);
@@ -884,9 +608,8 @@ function Product() {
     peekCatalogue()?.products?.find((item) => item.slug === slug) ||
     null;
   const [p, setP] = useState(initialProduct),
-    [selected, setSelected] = useState(
-      initialProduct?.variants?.find((v) => v.stock > 0) || initialProduct?.variants?.[0] || null
-    ),
+    [selected, setSelected] = useState(() => preferred(initialProduct)),
+    [attempt, setAttempt] = useState(0),
     [sections, setSections] = useState([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -898,17 +621,15 @@ function Product() {
       null;
     setError("");
     setP(cached);
-    setSelected(
-      cached?.variants?.find((v) => v.stock > 0) || cached?.variants?.[0] || null,
-    );
+    setSelected(preferred(cached));
     api
       .get(`/products/${slug}`)
       .then((r) => {
         if (!active) return;
         setCachedProduct(slug, r.data);
         setP(r.data);
-        setSelected(
-          r.data.variants.find((v) => v.stock > 0) || r.data.variants[0],
+        setSelected((previous) =>
+          r.data.variants.find((v) => v.id === previous?.id) || preferred(r.data),
         );
       })
       .catch((e) => {
@@ -917,17 +638,19 @@ function Product() {
     return () => {
       active = false;
     };
-  }, [slug]);
+  }, [slug, size, attempt]);
   useEffect(() => {
     if (!p || !sessionReady) return;
     let active = true;
     setSections([]);
     const types = ["similar", "also-bought", ...(!p.in_stock ? ["substitutes"] : [])];
-    Promise.all(types.map((type) => api.get(`/recommend/${type}`, { params: { product_id: p.id } }).then((r) => ({ type, ...r.data }))))
-      .then((values) => active && setSections(values))
+    Promise.allSettled(types.map((type) => api.get(`/recommend/${type}`, { params: { product_id: p.id } }).then((r) => ({ type, ...r.data }))))
+      .then((values) => active && setSections(values.flatMap((r) =>
+        r.status === "fulfilled" && r.value.products?.length ? [r.value] : [],
+      )))
       .catch(() => {});
     return () => { active = false; };
-  }, [p?.id, sessionReady, user.consent]);
+  }, [p?.id, p?.in_stock, sessionReady, user.consent]);
   useEffect(() => {
     if (p && sessionReady && user.consent && viewed.current !== p.id) {
       viewed.current = p.id;
@@ -938,6 +661,10 @@ function Product() {
     return (
       <section className="section">
         <ErrorBox error={error} />
+        <div className="button-row">
+          <button onClick={() => setAttempt((n) => n + 1)}>Try again</button>
+          <Link className="text-link" to="/shop">Back to the collection</Link>
+        </div>
       </section>
     );
   if (!p) return <div className="section">Finding your scent…</div>;
@@ -959,10 +686,10 @@ function Product() {
       <section className="product-detail">
         <div className={`detail-image tone-${p.category.toLowerCase()}`}>
           <ProductImage src={p.image} alt={`${p.name} by ${p.brand}, product photograph`} sizes="(max-width: 800px) 90vw, 45vw" width="640" height="640" fetchPriority="high" />
-          <span>SCENTHAUS · {p.category.toUpperCase()} COLLECTION</span>
+          <Link to={`/shop?category=${encodeURIComponent(p.category)}`}>{p.category} collection <ArrowUpRight size={14} /></Link>
         </div>
         <div className="detail-copy">
-          <p className="eyebrow">{p.brand}</p>
+          <Link className="eyebrow" to={`/shop?brand=${encodeURIComponent(p.brand)}`}>{p.brand} ↗</Link>
           <h1>{p.name}</h1>
           <p className="metadata">
             {[
@@ -975,17 +702,19 @@ function Product() {
           </p>
           <p className="detail-description">{p.description}</p>
           <div className="accords">
-            {p.accords.map((a) => (
+            {(p.accords || []).map((a) => (
               <span key={a}>{a}</span>
             ))}
           </div>
           <p className="detail-price">{money(selected?.price)}</p>
+          <p className="eyebrow">Bottle size</p>
           <div className="sizes" role="group" aria-label="Choose a bottle size">
             {p.variants.map((v) => (
               <button
                 key={v.id}
                 className={v.id === selected?.id ? "selected" : "outline"}
                 aria-pressed={v.id === selected?.id}
+                disabled={busy || v.stock < 1}
                 onClick={() => setSelected(v)}
               >
                 {v.size_ml}ml{v.stock === 0 ? " · Sold out" : ""}
@@ -1007,7 +736,7 @@ function Product() {
             </button>
             <button
               className="outline"
-              aria-label="Save scent"
+              aria-label={wishlistIds?.has(p.id) ? "Remove from wishlist" : "Save scent"}
               aria-pressed={
                 wishlistIds
                   ? wishlistIds.has(p.id)
@@ -1041,15 +770,12 @@ function Product() {
               Longevity <strong>{p.longevity > 0 ? `${p.longevity} hours` : "Varies by skin & climate"}</strong>
             </span>
             <span>
-              Sillage <strong>{p.sillage && p.sillage !== "Not rated" ? p.sillage : "Moderate"}</strong>
+              Sillage <strong>{p.sillage && p.sillage !== "Not rated" ? p.sillage : "Not rated"}</strong>
             </span>
             <span>
-              Made for <strong>{p.occasions.join(" / ")}</strong>
+              Made for <strong>{p.occasions?.join(" / ") || "Any occasion"}</strong>
             </span>
           </div>
-          <p className="metadata">
-            Fragrance reference information. Source and style annotations shown below.
-          </p>
           {p.source && <p className="metadata"><a href={p.source.product_url} target="_blank" rel="noreferrer">View {p.source.source_kind} product source ↗</a><br />Season, accord and occasion labels are curated suggestions. Images remain the property of their respective owners.</p>}
         </div>
       </section>
@@ -1140,7 +866,8 @@ function Quiz() {
             ? "Your quiz is saved to your account."
             : "Your answers are used for these suggestions only and are not saved."}
         </p>
-        <Grid products={result.products} rec={result} />
+        {result.products?.length ? <Grid products={result.products} rec={result} /> :
+          <p role="status">No matches for these preferences. Try a wider budget or choose any size.</p>}
         <button
           className="outline"
           onClick={() => {
@@ -1154,14 +881,14 @@ function Quiz() {
     );
   return (
     <section className="quiz-page">
-      <p className="eyebrow">A LITTLE SCIENCE. A LOT OF YOU.</p>
+      <p className="eyebrow">Scent finder</p>
       <div className="quiz-progress">
         {[0, 1, 2, 3].map((n) => (
           <span key={n} className={n <= step ? "done" : ""} />
         ))}
       </div>
       <p className="metadata">QUESTION {step + 1} OF 4</p>
-      <h1>{step < 3 ? questions[step][1] : "Find your comfortable range."}</h1>
+      <h1 aria-live="polite">{step < 3 ? questions[step][1] : "Find your comfortable range."}</h1>
       <p className="intro">
         There are no wrong answers. Just your preferences.
       </p>
@@ -1238,7 +965,7 @@ function Quiz() {
       <ErrorBox error={error} />
       <div className="button-row">
         {step > 0 && (
-          <button className="outline" onClick={() => setStep(step - 1)}>
+          <button className="outline" disabled={busy} onClick={() => { setError(""); setStep(step - 1); }}>
             Back
           </button>
         )}
@@ -1281,8 +1008,7 @@ function Wishlist() {
 function Cart() {
   const { cart, refresh, notify } = useShop(),
     [recs, setRecs] = useState(null),
-    [updatingId, setUpdatingId] = useState(null),
-    [error] = useState("");
+    [updatingId, setUpdatingId] = useState(null);
   useEffect(() => {
     api
       .get("/recommend/cart")
@@ -1290,7 +1016,7 @@ function Cart() {
       .catch(() => {});
   }, [cart.items.length]);
   async function update(v, q) {
-    if (updatingId === v) return;
+    if (updatingId !== null) return;
     setUpdatingId(v);
     try {
       if (q < 1) await api.delete(`/cart/${v}`);
@@ -1311,7 +1037,7 @@ function Cart() {
           <div>
             {cart.items.map((i) => (
               <div className="cart-item" key={i.variant_id}>
-                <Link to={`/product/${i.product.slug}`}>
+                <Link to={`/product/${i.product.slug}?size=${i.size_ml}`}>
                   <ProductImage
                     src={i.product.image}
                     alt={i.product.name}
@@ -1324,7 +1050,7 @@ function Cart() {
                 </Link>
                 <div>
                   <p className="eyebrow">{i.product.brand}</p>
-                  <Link to={`/product/${i.product.slug}`}>
+                  <Link to={`/product/${i.product.slug}?size=${i.size_ml}`}>
                     <h3>{i.product.name}</h3>
                   </Link>
                   <p className="metadata">
@@ -1339,7 +1065,7 @@ function Cart() {
                   <div className="quantity">
                     <button
                       className="icon"
-                      disabled={updatingId === i.variant_id}
+                      disabled={updatingId !== null}
                       aria-label={`Reduce ${i.product.name} quantity`}
                       onClick={() => update(i.variant_id, i.quantity - 1)}
                     >
@@ -1349,7 +1075,7 @@ function Cart() {
                     <button
                       className="icon"
                       disabled={
-                        updatingId === i.variant_id ||
+                        updatingId !== null ||
                         i.quantity >= 10 ||
                         i.quantity >= i.stock
                       }
@@ -1364,7 +1090,7 @@ function Cart() {
                   <strong>{money(i.price * i.quantity)}</strong>
                   <button
                     className="why"
-                    disabled={updatingId === i.variant_id}
+                    disabled={updatingId !== null}
                     onClick={() => update(i.variant_id, 0)}
                   >
                     Remove
@@ -1387,8 +1113,8 @@ function Cart() {
               <span>Total</span>
               <strong>{money(cart.total)}</strong>
             </div>
-            <ErrorBox error={error} />
-            <Link className="button wide" to="/checkout">Continue to checkout <ArrowRight size={16} /></Link>
+            {updatingId !== null ? <button className="wide" disabled>Updating bag…</button> :
+              <Link className="button wide" to="/checkout">Continue to checkout <ArrowRight size={16} /></Link>}
             <p className="metadata">Secure payment powered by Stripe. Review delivery and your exact total at checkout.</p>
           </aside>
         </div>
@@ -1401,7 +1127,7 @@ function Cart() {
           </Link>
         </div>
       )}
-      {cart.items.length > 0 && recs?.products.length > 0 && (
+      {cart.items.length > 0 && recs?.products?.length > 0 && (
         <div className="cart-recs">
           <p className="eyebrow">A GOOD PAIRING</p>
           <h2>Better together.</h2>
@@ -1802,7 +1528,8 @@ function Intelligence() {
 }
 export default function App() {
   return (
-    <BrowserRouter>
+    // Collection inputs are URL-controlled and must reflect each keystroke synchronously.
+    <BrowserRouter useTransitions={false}>
       <ShopProvider>
         <Scroll />
         <Routes>

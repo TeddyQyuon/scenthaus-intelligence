@@ -7,23 +7,19 @@ const STORAGE_KEY = "scenthaus_catalogue_swr";
 
 const productCache = new Map();
 
+function normalize(text) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function searchText(p) {
+  return normalize([p.name, p.brand, p.category, p.concentration,
+    ...(p.accords || []), ...Object.values(p.notes || {}).flat()].join(" "));
+}
+
 function indexProducts(products) {
-  if (!products) return;
-  for (const p of products) {
-    if (!p._searchText) {
-      p._searchText = [
-        p.name,
-        p.brand,
-        p.category,
-        ...(p.accords || []),
-        ...Object.values(p.notes || {}).flat(),
-      ]
-        .join(" ")
-        .toLowerCase();
-    }
-    if (p.slug && !productCache.has(p.slug)) {
-      productCache.set(p.slug, p);
-    }
+  for (const p of products || []) {
+    p._searchText = searchText(p);
+    if (p.slug) productCache.set(p.slug, p);
   }
 }
 
@@ -135,32 +131,24 @@ export function loadCatalogue(force = false) {
 
 export function filterCatalogue(data, filters) {
   if (!data?.products) return { products: [], brands: [] };
-  const query = filters.q ? filters.q.trim().toLowerCase() : "";
+  const query = normalize(filters.q || "");
   const products = data.products.filter((p) => {
     if (filters.brand && p.brand !== filters.brand) return false;
     if (filters.category && p.category !== filters.category) return false;
     if (filters.gender && p.gender !== filters.gender) return false;
     if (filters.season && !p.seasons?.includes(filters.season)) return false;
-    if (query) {
-      const text =
-        p._searchText ||
-        [
-          p.name,
-          p.brand,
-          p.category,
-          ...(p.accords || []),
-          ...Object.values(p.notes || {}).flat(),
-        ]
-          .join(" ")
-          .toLowerCase();
-      if (!text.includes(query)) return false;
-    }
-    return p.variants.some(
-      (v) =>
-        (!filters.budget || v.price <= Number(filters.budget)) &&
-        (!filters.size || v.size_ml === Number(filters.size)) &&
-        (!filters.in_stock || v.stock > 0),
+    if (query && !(p._searchText || searchText(p)).includes(query)) return false;
+    return true;
+  }).flatMap((p) => {
+    const matching = p.variants.filter((v) =>
+      (!filters.budget || v.price <= Number(filters.budget)) &&
+      (!filters.size || v.size_ml === Number(filters.size)) &&
+      (!filters.in_stock || v.stock > 0),
     );
+    if (!matching.length) return [];
+    if (!filters.size && !filters.in_stock && !filters.budget) return [p];
+    const price_from = Math.min(...matching.map((v) => v.price));
+    return [{ ...p, price_from, matchedVariant: filters.size ? matching[0] : undefined }];
   });
   products.sort(
     filters.sort === "price-low"

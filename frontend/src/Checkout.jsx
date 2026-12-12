@@ -38,7 +38,7 @@ export function OrderSummary({ order, title = "Your selection" }) {
       <div><dt>Additional tax</dt><dd>{paymentMoney(order.tax_minor)}</dd></div>
       <div className="checkout-total"><dt>Total <small>SGD</small></dt><dd>{paymentMoney(order.total_minor)}</dd></div>
     </dl>
-    <p className="checkout-trust"><ShieldCheck size={18} /> Prices and availability verified by SCENTHAUS.</p>
+    <p className="checkout-trust"><ShieldCheck size={18} /> Prices and stock are checked again at checkout.</p>
   </aside>;
 }
 
@@ -49,7 +49,7 @@ function DeliveryForm({ delivery, setDelivery, busy }) {
       <legend><span>01</span> Contact</legend>
       <p className="metadata">Your order details and delivery updates.</p>
       <label>Email address<input type="email" name="email" autoComplete="email" required maxLength={254} value={delivery.email} onChange={change} /></label>
-      <label>Phone number <small>(optional)</small><input type="tel" name="phone" autoComplete="tel" maxLength={24} pattern="[+0-9 ()-]*" value={delivery.phone} onChange={change} /></label>
+      <label>Phone number <small>(optional)</small><input type="tel" name="phone" autoComplete="tel" maxLength={24} pattern="[+0-9 \(\)\-]*" value={delivery.phone} onChange={change} /></label>
     </fieldset>
     <fieldset disabled={busy} className="checkout-fieldset">
       <legend><span>02</span> Delivery</legend>
