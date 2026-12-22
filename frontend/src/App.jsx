@@ -1334,7 +1334,7 @@ function Account() {
   );
 }
 function Privacy() {
-  const { user, consent, consentBusy } = useShop(),
+  const { user, consent, consentBusy, sessionReady } = useShop(),
     [error, setError] = useState("");
   return (
     <section className="reading section">
@@ -1344,17 +1344,22 @@ function Privacy() {
         You decide how your activity shapes your recommendations.
       </p>
       <div className="preferences">
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={user.consent}
-            disabled={consentBusy}
-            onChange={(e) =>
-              consent(e.target.checked).catch((er) => setError(message(er)))
-            }
-          />{" "}
-          Personalize my recommendations
-        </label>
+        {/* Until the session loads, the saved choice is unknown, so do not show it as off. */}
+        {sessionReady ? (
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={user.consent}
+              disabled={consentBusy}
+              onChange={(e) =>
+                consent(e.target.checked).catch((er) => setError(message(er)))
+              }
+            />{" "}
+            Personalize my recommendations
+          </label>
+        ) : (
+          <p role="status">Loading your current choice…</p>
+        )}
         <ErrorBox error={error} />
         <p>
           With your consent, we use views, wishlist activity, your quiz and
