@@ -251,7 +251,7 @@ def functional_event(db, user, pid, kind):
 def bundle():
     b = store.get()
     if not b:
-        raise HTTPException(503, "Models are not trained. Run python -m app.ml.train")
+        raise HTTPException(503, "Recommendations are not ready yet. You can still browse the collection.")
     return b
 
 

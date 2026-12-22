@@ -14,9 +14,9 @@ export default function QuickAdd({ product, onClose, recommendationId }) {
   const titleId = useId();
   const [current, setCurrent] = useState(product);
   const [selected, setSelected] = useState(
-    product.variants.length === 1 && product.variants[0].stock > 0
+    product.matchedVariant?.id ?? (product.variants.length === 1 && product.variants[0].stock > 0
       ? product.variants[0].id
-      : null,
+      : null),
   );
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -73,7 +73,7 @@ export default function QuickAdd({ product, onClose, recommendationId }) {
 
   async function submit(e) {
     e.preventDefault();
-    if (pending.current || !variant || maximum < quantity) return;
+    if (!available || loading || pending.current || !variant || maximum < quantity) return;
     pending.current = true;
     setBusy(true);
     setError("");
@@ -227,7 +227,7 @@ export default function QuickAdd({ product, onClose, recommendationId }) {
             </button>
             <Link
               className="why"
-              to={`/product/${product.slug}`}
+              to={`/product/${product.slug}${variant ? `?size=${variant.size_ml}` : ""}`}
               onClick={onClose}
             >
               View full product details

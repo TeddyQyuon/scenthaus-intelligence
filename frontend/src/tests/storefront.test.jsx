@@ -6,6 +6,7 @@ import { ShopProvider, useShop } from "../context";
 import QuickAdd from "../QuickAdd";
 import App from "../App";
 import { api } from "../api";
+import { pageTitle } from "../pageTitle";
 vi.mock("../api", () => ({ api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() }, setCsrf: vi.fn(), message: () => "Connection failed", money: (n) => `$${n}`, download: vi.fn() }));
 const session = { user: { role: "guest", consent: false }, csrf: "token" };
 const product = { id: "scent", slug: "scent", name: "Test scent", brand: "Dior", image: "/images/product.png", category: "Fresh", concentration: "EDP", notes: { top: [], heart: [], base: [] }, in_stock: true, price_from: 90, variants: [{ id: "v30", size_ml: 30, price: 90, stock: 3 }, { id: "v50", size_ml: 50, price: 130, stock: 0 }, { id: "v100", size_ml: 100, price: 180, stock: 4 }] };
@@ -26,6 +27,15 @@ afterEach(cleanup);
 function Ready() { const { sessionReady } = useShop(); return <span>{sessionReady ? "Ready" : "Connecting"}</span>; }
 function quick() { render(<MemoryRouter><ShopProvider><Ready /><QuickAdd product={product} onClose={vi.fn()} /></ShopProvider></MemoryRouter>); }
 
+describe("page titles", () => {
+  it("names each page and falls back for unknown ones", () => {
+    expect(pageTitle("/shop/")).toBe("The collection · SCENTHAUS");
+    expect(pageTitle("/orders/42")).toBe("Your order · SCENTHAUS");
+    expect(pageTitle("/admin/models")).toBe("Dashboard · SCENTHAUS");
+    expect(pageTitle("/nowhere")).toBe("Page not found · SCENTHAUS");
+  });
+});
+
 describe("nonblocking storefront and safe quick add", () => {
   it("records a consented product view when the session arrives after the product", async () => {
     const held = deferred();
@@ -34,6 +44,7 @@ describe("nonblocking storefront and safe quick add", () => {
     window.history.replaceState({}, "", "/product/scent");
     render(<App />);
     await screen.findByRole("heading", { name: "Test scent" });
+    expect(document.title).toBe("Test scent · SCENTHAUS");
     expect(api.post).not.toHaveBeenCalledWith("/events", expect.anything());
     await act(async () => { held.resolve({ data: { ...session, user: { ...session.user, consent: true } } }); });
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/events", { product_id: "scent", event_type: "view", recommendation_id: undefined }));

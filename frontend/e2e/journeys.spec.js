@@ -61,7 +61,8 @@ test("real catalog, discovery, consent, wishlist, quiz and secure checkout", asy
   await expect(
     page.getByRole("heading", { name: "The collection." }),
   ).toBeVisible();
-  await expect(page.locator(".product-card")).toHaveCount(150);
+  await expect(page.getByText("Showing 24 of 150 scents")).toBeVisible();
+  await expect(page.locator(".product-card")).toHaveCount(24);
   await page.getByLabel("House", { exact: true }).selectOption("Dior");
   await expect(page.locator(".product-card").first()).toContainText("Dior");
   await page.getByLabel("House", { exact: true }).selectOption("");
@@ -72,10 +73,12 @@ test("real catalog, discovery, consent, wishlist, quiz and secure checkout", asy
   await page
     .getByRole("button", { name: "Fresh office scent under $150" })
     .click();
-  await expect(page.locator(".product-card").first()).toBeVisible();
+  // The first query may need to load the encoder. Wait for the parsed
+  // search response before asserting that the new product grid is visible.
   await expect(page.locator(".results-count")).toContainText("Budget", {
     timeout: 30000,
   });
+  await expect(page.locator(".product-card").first()).toBeVisible();
 
   await page.goto("/privacy");
   const personalization = page.getByRole("checkbox", {

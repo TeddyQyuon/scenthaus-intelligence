@@ -111,3 +111,19 @@ test("quick add waits for the session and increments the existing bag atomically
   await expect(page.getByRole("dialog")).toContainText("Added 1 × 30ml");
   expect(writes).toEqual([{ variant_id: "size-30", quantity: 1 }]);
 });
+
+test("privacy choice waits for the saved setting before it can be changed", async ({ page }) => {
+  await fixture(page);
+  let release;
+  const hold = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/auth/session", async (route) => {
+    await hold;
+    await route.fulfill({ json: { ...session, user: { ...session.user, consent: true } } });
+  });
+  await page.goto("/privacy");
+  const choice = page.getByRole("checkbox", { name: "Personalize my recommendations" });
+  await expect(page.getByText("Loading your current choice…")).toBeVisible();
+  await expect(choice).toHaveCount(0);
+  release();
+  await expect(choice).toBeChecked();
+});
