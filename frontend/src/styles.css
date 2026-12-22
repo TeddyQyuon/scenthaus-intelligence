@@ -324,8 +324,8 @@ footer p {
 }
 footer > div:not(:first-child) > a {
   display: block;
-  font-size: 12px;
-  margin: 13px 0;
+  font-size: 13px;
+  padding: 8px 0;
 }
 .footer-bottom {
   grid-column: 1/-1;

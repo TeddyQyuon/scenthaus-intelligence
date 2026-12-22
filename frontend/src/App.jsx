@@ -38,6 +38,7 @@ import { useReveals } from "./motion";
 import StoreHeader from "./StoreHeader";
 import Discovery from "./Discovery";
 import { useCollection } from "./useCollection";
+import { pageTitle } from "./pageTitle";
 const AccountSecurity = lazy(() => import("./AccountSecurity"));
 import { BRAND_HOUSES } from "./brands";
 import {
@@ -53,6 +54,7 @@ function Scroll() {
   const { pathname, hash, key } = useLocation();
   const { notify } = useShop();
   useEffect(() => { notify(""); }, [pathname, notify]);
+  useEffect(() => { document.title = pageTitle(pathname); }, [pathname]);
   useEffect(() => {
     if (hash) {
       const frame = window.requestAnimationFrame(() => {
@@ -613,6 +615,10 @@ function Product() {
     [sections, setSections] = useState([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const productName = p?.slug === slug ? p.name : "";
+  useEffect(() => {
+    if (productName) document.title = `${productName} · SCENTHAUS`;
+  }, [productName, slug]);
   useEffect(() => {
     let active = true;
     const cached =
